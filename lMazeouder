@@ -1,78 +1,16 @@
--- MEZA // RUNTIME MODULE (BUILD v4.9.2-RC)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
 
--- === ФЕЙКОВЫЕ КОНСТАНТЫ И ТАБЛИЦЫ-ОБМАНКИ ===
-local _CACHE_POOL_01 = { "0x00", "0x1A", "0xFF", "NULL_PTR", "SYNC_OK", "IDLE" }
-local _DUMMY_REGISTRY = {
-	["auth_v1"] = "disabled",
-	["legacy_key"] = "999-000-XXX",
-	["fallback_endpoint"] = "https://example.invalid/null",
-	["checksum_seed"] = 84920144
-}
-local _NOISE_COUNTER = 0
-local _TELEMETRY_BUFFER = {}
-
-local function _noopPulse(tag)
-	_NOISE_COUNTER = (_NOISE_COUNTER + 1) % 65535
-	if #_TELEMETRY_BUFFER > 24 then
-		table.remove(_TELEMETRY_BUFFER, 1)
-	end
-	table.insert(_TELEMETRY_BUFFER, tostring(tag) .. ":" .. tostring(_NOISE_COUNTER))
-	return _NOISE_COUNTER
-end
-
-local function _scrambleSeed(x)
-	local a = (x * 1664525 + 1013904223) % 4294967296
-	local b = bit32.bxor(a, 0x5A5A5A5A)
-	return bit32.rrotate(b, 7)
-end
-
-local function _buildFakeTable(count)
-	local t = {}
-	for i = 1, count do
-		t["slot_" .. tostring(i)] = {
-			active = (i % 2 == 0),
-			hash = _scrambleSeed(i * 37 + _NOISE_COUNTER),
-			label = _CACHE_POOL_01[(i % #_CACHE_POOL_01) + 1]
-		}
-	end
-	return t
-end
-
-local _SHADOW_MAP_A = _buildFakeTable(12)
-local _SHADOW_MAP_B = _buildFakeTable(8)
-
-local function _fakeVerifyStub(raw)
-	if not raw or #raw < 1 then return false end
-	_noopPulse("stub_check")
-	local acc = 0
-	for i = 1, math.min(#raw, 16) do
-		acc = (acc + string.byte(raw, i) * i) % 100000
-	end
-	return acc == -1 -- всегда ложь, заглушка
-end
-
--- === ОСНОВНЫЕ ПАРАМЕТРЫ ЗАГРУЗЧИКА ===
 local MENU_SCRIPT_URL = "https://raw.githubusercontent.com/MEzaxcc/MEza/refs/heads/main/MEnuMezaaa.lua"
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local authRemote = ReplicatedStorage:WaitForChild("MezaGithubAuth")
 
-local function _unusedLayoutHelper(frame, pad)
-	if not frame then return end
-	_noopPulse("layout_" .. tostring(pad or 0))
-	local _tmp = _SHADOW_MAP_A["slot_1"]
-	return _tmp ~= nil
-end
-
 local function getGuiParent()
-	_noopPulse("gui_parent")
 	local ok, res = pcall(function()
 		return gethui and gethui() or CoreGui
 	end)
@@ -82,16 +20,7 @@ local function getGuiParent()
 	return playerGui
 end
 
-local function _unusedHttpMirror(url)
-	_noopPulse("mirror_probe")
-	if _DUMMY_REGISTRY["auth_v1"] == "enabled_fake" and url then
-		return nil
-	end
-	return nil
-end
-
 local function fetchRemoteSource(url)
-	_noopPulse("fetch_remote")
 	local cacheBuster = url .. (string.find(url, "?") and "&" or "?") .. "t=" .. tostring(math.floor(os.clock()))
 
 	if typeof(game.HttpGet) == "function" then
@@ -109,17 +38,7 @@ local function fetchRemoteSource(url)
 	error("HttpGet / HTTP-запрос недоступен в этом окружении")
 end
 
-local function _unusedRunnerGuard()
-	local _deadFlag = false
-	if _deadFlag then
-		_fakeVerifyStub("bypass_attempt")
-		_unusedHttpMirror(_DUMMY_REGISTRY["fallback_endpoint"])
-	end
-end
-
 local function runExternalMenuScript()
-	_noopPulse("exec_menu")
-	_unusedRunnerGuard()
 	local sourceCode = fetchRemoteSource(MENU_SCRIPT_URL)
 	if typeof(loadstring) ~= "function" then
 		error("loadstring отключён в текущем окружении")
@@ -133,7 +52,6 @@ local function runExternalMenuScript()
 	return fn()
 end
 
--- === ИНТЕРФЕЙС MEZA LOADER ===
 local gui = Instance.new("ScreenGui")
 gui.Name = "MezaGithubLoaderUI"
 gui.ResetOnSpawn = false
@@ -147,8 +65,6 @@ loaderFrame.Position = UDim2.new(0.5, -180, 0.5, -117)
 loaderFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
 loaderFrame.BorderSizePixel = 0
 loaderFrame.Parent = gui
-
-_unusedLayoutHelper(loaderFrame, 18)
 
 local loaderCorner = Instance.new("UICorner")
 loaderCorner.CornerRadius = UDim.new(0, 12)
@@ -243,17 +159,6 @@ statusLabel.Font = Enum.Font.Gotham
 statusLabel.TextSize = 12
 statusLabel.Parent = loaderFrame
 
--- Фоновый пустой цикл-шум
-local _hbTick = 0
-local _hbConn = RunService.Heartbeat:Connect(function(dt)
-	_hbTick += dt
-	if _hbTick >= 15 then
-		_hbTick = 0
-		_noopPulse("heartbeat_tick")
-		_SHADOW_MAP_B["slot_1"].hash = _scrambleSeed(_NOISE_COUNTER + 11)
-	end
-end)
-
 -- Перетаскивание окна лоудера
 local dragging, dragStart, startPos
 loaderFrame.InputBegan:Connect(function(input)
@@ -292,7 +197,6 @@ loginBtn.MouseButton1Click:Connect(function()
 
 		local runOk, runErr = pcall(runExternalMenuScript)
 		if runOk then
-			if _hbConn then _hbConn:Disconnect() end
 			task.wait(0.4)
 			gui:Destroy()
 		else
