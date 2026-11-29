@@ -1,215 +1,276 @@
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
-local MENU_SCRIPT_URL = "https://raw.githubusercontent.com/MEzaxcc/MEza/refs/heads/main/MEnuMezaaa.lua"
+local KEYS_URL = "https://raw.githubusercontent.com/deividashui1-wq/Laoder/refs/heads/main/kyescheck.lua"
+local MENU_URL = "https://raw.githubusercontent.com/MEzaxcc/MEza/refs/heads/main/MEnuMezaaa.lua"
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
-local authRemote = ReplicatedStorage:WaitForChild("MezaGithubAuth")
 
 local function getGuiParent()
-	local ok, res = pcall(function()
-		return gethui and gethui() or CoreGui
+	local okHui, hui = pcall(function()
+		return (typeof(gethui) == "function" and gethui()) or nil
 	end)
-	if ok and res then
-		return res
+	if okHui and hui then
+		return hui
 	end
-	return playerGui
+
+	local okCg = pcall(function()
+		return CoreGui:GetChildren()
+	end)
+	if okCg then
+		return CoreGui
+	end
+
+	return player:WaitForChild("PlayerGui")
 end
 
-local function fetchRemoteSource(url)
-	local cacheBuster = url .. (string.find(url, "?") and "&" or "?") .. "t=" .. tostring(math.floor(os.clock()))
+local function httpFetch(url)
+	local sep = string.find(url, "?", 1, true) and "&" or "?"
+	local finalUrl = url .. sep .. "t=" .. tostring(math.floor(os.clock() * 1000))
 
 	if typeof(game.HttpGet) == "function" then
-		return game:HttpGet(cacheBuster)
+		return game:HttpGet(finalUrl)
 	end
 	if typeof(syn) == "table" and typeof(syn.request) == "function" then
-		local r = syn.request({ Url = cacheBuster, Method = "GET" })
-		if r and r.Body then return r.Body end
+		local res = syn.request({ Url = finalUrl, Method = "GET" })
+		if res and res.Body then
+			return res.Body
+		end
 	end
 	if typeof(request) == "function" then
-		local r = request({ Url = cacheBuster, Method = "GET" })
-		if r and r.Body then return r.Body end
+		local res = request({ Url = finalUrl, Method = "GET" })
+		if res and res.Body then
+			return res.Body
+		end
 	end
 
-	error("HttpGet / HTTP-запрос недоступен в этом окружении")
+	error("HttpGet недоступен")
 end
 
-local function runExternalMenuScript()
-	local sourceCode = fetchRemoteSource(MENU_SCRIPT_URL)
+local function loadKeysTable(rawCode)
+	if typeof(loadstring) == "function" then
+		local fn = loadstring(rawCode)
+		if typeof(fn) == "function" then
+			local ok, data = pcall(fn)
+			if ok and typeof(data) == "table" then
+				local map = {}
+				for nick, pass in pairs(data) do
+					if typeof(nick) == "string" and typeof(pass) == "string" then
+						map[string.lower(nick)] = pass
+					end
+				end
+				if next(map) ~= nil then
+					return true, map
+				end
+			end
+		end
+	end
+
+	local map = {}
+	for nick, pass in string.gmatch(rawCode, '%[?["\']([%w_%-]+)["\']%]?%s*=%s*["\']([^"\']+)["\']') do
+		map[string.lower(nick)] = pass
+	end
+
+	if next(map) ~= nil then
+		return true, map
+	end
+
+	return false, "Не удалось прочитать kyescheck.lua"
+end
+
+local function runMenu()
+	local code = httpFetch(MENU_URL)
 	if typeof(loadstring) ~= "function" then
-		error("loadstring отключён в текущем окружении")
+		error("loadstring недоступен")
 	end
-
-	local fn, compileErr = loadstring(sourceCode)
+	local fn, err = loadstring(code)
 	if typeof(fn) ~= "function" then
-		error("Ошибка компиляции MEnuMezaaa.lua: " .. tostring(compileErr))
+		error(tostring(err))
 	end
-
 	return fn()
 end
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "MezaGithubLoaderUI"
-gui.ResetOnSpawn = false
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = getGuiParent()
-
-local loaderFrame = Instance.new("Frame")
-loaderFrame.Name = "LoaderFrame"
-loaderFrame.Size = UDim2.new(0, 360, 0, 235)
-loaderFrame.Position = UDim2.new(0.5, -180, 0.5, -117)
-loaderFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
-loaderFrame.BorderSizePixel = 0
-loaderFrame.Parent = gui
-
-local loaderCorner = Instance.new("UICorner")
-loaderCorner.CornerRadius = UDim.new(0, 12)
-loaderCorner.Parent = loaderFrame
-
-local loaderStroke = Instance.new("UIStroke")
-loaderStroke.Color = Color3.fromRGB(115, 75, 255)
-loaderStroke.Thickness = 1.5
-loaderStroke.Parent = loaderFrame
-
-local topAccent = Instance.new("Frame")
-topAccent.Size = UDim2.new(1, 0, 0, 3)
-topAccent.BackgroundColor3 = Color3.fromRGB(130, 85, 255)
-topAccent.BorderSizePixel = 0
-topAccent.Parent = loaderFrame
-
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -36, 0, 30)
-title.Position = UDim2.new(0, 18, 0, 14)
-title.BackgroundTransparency = 1
-title.Text = "MEZA // LOADER"
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.TextColor3 = Color3.fromRGB(240, 240, 250)
-title.Font = Enum.Font.GothamBlack
-title.TextSize = 18
-title.Parent = loaderFrame
-
-local nickLabel = Instance.new("TextLabel")
-nickLabel.Size = UDim2.new(1, -36, 0, 20)
-nickLabel.Position = UDim2.new(0, 18, 0, 44)
-nickLabel.BackgroundTransparency = 1
-nickLabel.Text = "Аккаунт: " .. player.Name
-nickLabel.TextXAlignment = Enum.TextXAlignment.Left
-nickLabel.TextColor3 = Color3.fromRGB(135, 140, 160)
-nickLabel.Font = Enum.Font.Gotham
-nickLabel.TextSize = 12
-nickLabel.Parent = loaderFrame
-
-local passBox = Instance.new("TextBox")
-passBox.Size = UDim2.new(1, -36, 0, 40)
-passBox.Position = UDim2.new(0, 18, 0, 76)
-passBox.BackgroundColor3 = Color3.fromRGB(24, 26, 34)
-passBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-passBox.PlaceholderText = "Введите пароль для " .. player.Name .. "..."
-passBox.PlaceholderColor3 = Color3.fromRGB(110, 115, 130)
-passBox.Text = ""
-passBox.ClearTextOnFocus = false
-passBox.Font = Enum.Font.GothamMedium
-passBox.TextSize = 14
-passBox.Parent = loaderFrame
-
-local boxCorner = Instance.new("UICorner")
-boxCorner.CornerRadius = UDim.new(0, 8)
-boxCorner.Parent = passBox
-
-local loginBtn = Instance.new("TextButton")
-loginBtn.Size = UDim2.new(1, -36, 0, 40)
-loginBtn.Position = UDim2.new(0, 18, 0, 128)
-loginBtn.BackgroundColor3 = Color3.fromRGB(115, 75, 255)
-loginBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-loginBtn.Text = "ВОЙТИ"
-loginBtn.Font = Enum.Font.GothamBold
-loginBtn.TextSize = 14
-loginBtn.AutoButtonColor = false
-loginBtn.Parent = loaderFrame
-
-local btnCorner = Instance.new("UICorner")
-btnCorner.CornerRadius = UDim.new(0, 8)
-btnCorner.Parent = loginBtn
-
-local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(1, -36, 0, 4)
-barBg.Position = UDim2.new(0, 18, 0, 180)
-barBg.BackgroundColor3 = Color3.fromRGB(30, 32, 42)
-barBg.BorderSizePixel = 0
-barBg.Parent = loaderFrame
-
-local barFill = Instance.new("Frame")
-barFill.Size = UDim2.new(0, 0, 1, 0)
-barFill.BackgroundColor3 = Color3.fromRGB(130, 85, 255)
-barFill.BorderSizePixel = 0
-barFill.Parent = barBg
-
-local statusLabel = Instance.new("TextLabel")
-statusLabel.Size = UDim2.new(1, -36, 0, 22)
-statusLabel.Position = UDim2.new(0, 18, 0, 194)
-statusLabel.BackgroundTransparency = 1
-statusLabel.Text = "Ожидание пароля..."
-statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-statusLabel.TextColor3 = Color3.fromRGB(150, 155, 175)
-statusLabel.Font = Enum.Font.Gotham
-statusLabel.TextSize = 12
-statusLabel.Parent = loaderFrame
-
--- Перетаскивание окна лоудера
-local dragging, dragStart, startPos
-loaderFrame.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		dragging = true
-		dragStart = input.Position
-		startPos = loaderFrame.Position
+task.spawn(function()
+	local parentGui = getGuiParent()
+	local existing = parentGui:FindFirstChild("MezaCleanLoader")
+	if existing then
+		existing:Destroy()
 	end
-end)
-UserInputService.InputChanged:Connect(function(input)
-	if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-		local delta = input.Position - dragStart
-		loaderFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-	end
-end)
-UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		dragging = false
-	end
-end)
 
-local busy = false
-loginBtn.MouseButton1Click:Connect(function()
-	if busy then return end
-	busy = true
-	loginBtn.Text = "ПРОВЕРКА..."
-	statusLabel.Text = "Проверка в kyescheck.lua..."
-	statusLabel.TextColor3 = Color3.fromRGB(180, 180, 200)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "MezaCleanLoader"
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = parentGui
 
-	local ok, msg = authRemote:InvokeServer(passBox.Text)
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.new(0, 360, 0, 230)
+	frame.Position = UDim2.new(0.5, -180, 0.5, -115)
+	frame.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
+	frame.BorderSizePixel = 0
+	frame.Parent = gui
 
-	if ok then
-		statusLabel.Text = "Загрузка MEnuMezaaa.lua..."
-		statusLabel.TextColor3 = Color3.fromRGB(110, 255, 155)
-		TweenService:Create(barFill, TweenInfo.new(0.7, Enum.EasingStyle.Quad), {Size = UDim2.new(1, 0, 1, 0)}):Play()
+	Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
 
-		local runOk, runErr = pcall(runExternalMenuScript)
-		if runOk then
-			task.wait(0.4)
-			gui:Destroy()
+	local stroke = Instance.new("UIStroke", frame)
+	stroke.Color = Color3.fromRGB(115, 75, 255)
+	stroke.Thickness = 1.5
+
+	local topBar = Instance.new("Frame", frame)
+	topBar.Size = UDim2.new(1, 0, 0, 3)
+	topBar.BackgroundColor3 = Color3.fromRGB(130, 85, 255)
+	topBar.BorderSizePixel = 0
+
+	local title = Instance.new("TextLabel", frame)
+	title.Size = UDim2.new(1, -36, 0, 28)
+	title.Position = UDim2.new(0, 18, 0, 14)
+	title.BackgroundTransparency = 1
+	title.Text = "MEZA // LOADER"
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextColor3 = Color3.fromRGB(240, 240, 250)
+	title.Font = Enum.Font.GothamBlack
+	title.TextSize = 18
+
+	local nickInfo = Instance.new("TextLabel", frame)
+	nickInfo.Size = UDim2.new(1, -36, 0, 20)
+	nickInfo.Position = UDim2.new(0, 18, 0, 42)
+	nickInfo.BackgroundTransparency = 1
+	nickInfo.Text = "Аккаунт: " .. player.Name
+	nickInfo.TextXAlignment = Enum.TextXAlignment.Left
+	nickInfo.TextColor3 = Color3.fromRGB(135, 140, 160)
+	nickInfo.Font = Enum.Font.Gotham
+	nickInfo.TextSize = 12
+
+	local passBox = Instance.new("TextBox", frame)
+	passBox.Size = UDim2.new(1, -36, 0, 40)
+	passBox.Position = UDim2.new(0, 18, 0, 74)
+	passBox.BackgroundColor3 = Color3.fromRGB(24, 26, 34)
+	passBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	passBox.PlaceholderText = "Введите пароль..."
+	passBox.PlaceholderColor3 = Color3.fromRGB(110, 115, 130)
+	passBox.Text = ""
+	passBox.ClearTextOnFocus = false
+	passBox.Font = Enum.Font.GothamMedium
+	passBox.TextSize = 14
+	Instance.new("UICorner", passBox).CornerRadius = UDim.new(0, 8)
+
+	local loginBtn = Instance.new("TextButton", frame)
+	loginBtn.Size = UDim2.new(1, -36, 0, 40)
+	loginBtn.Position = UDim2.new(0, 18, 0, 126)
+	loginBtn.BackgroundColor3 = Color3.fromRGB(115, 75, 255)
+	loginBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	loginBtn.Text = "ВОЙТИ"
+	loginBtn.Font = Enum.Font.GothamBold
+	loginBtn.TextSize = 14
+	loginBtn.AutoButtonColor = false
+	Instance.new("UICorner", loginBtn).CornerRadius = UDim.new(0, 8)
+
+	local barBg = Instance.new("Frame", frame)
+	barBg.Size = UDim2.new(1, -36, 0, 4)
+	barBg.Position = UDim2.new(0, 18, 0, 178)
+	barBg.BackgroundColor3 = Color3.fromRGB(30, 32, 42)
+	barBg.BorderSizePixel = 0
+
+	local barFill = Instance.new("Frame", barBg)
+	barFill.Size = UDim2.new(0, 0, 1, 0)
+	barFill.BackgroundColor3 = Color3.fromRGB(130, 85, 255)
+	barFill.BorderSizePixel = 0
+
+	local status = Instance.new("TextLabel", frame)
+	status.Size = UDim2.new(1, -36, 0, 22)
+	status.Position = UDim2.new(0, 18, 0, 190)
+	status.BackgroundTransparency = 1
+	status.Text = "Ожидание пароля..."
+	status.TextXAlignment = Enum.TextXAlignment.Left
+	status.TextColor3 = Color3.fromRGB(150, 155, 175)
+	status.Font = Enum.Font.Gotham
+	status.TextSize = 12
+
+	-- Перетаскивание окна
+	local dragging, dragStart, startPos
+	frame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = false
+		end
+	end)
+
+	local busy = false
+	loginBtn.MouseButton1Click:Connect(function()
+		if busy then return end
+		if passBox.Text == "" then
+			status.Text = "Введите пароль!"
+			status.TextColor3 = Color3.fromRGB(255, 95, 110)
+			return
+		end
+
+		busy = true
+		loginBtn.Text = "ПРОВЕРКА..."
+		status.Text = "Загрузка kyescheck.lua..."
+		status.TextColor3 = Color3.fromRGB(180, 180, 200)
+
+		local okFetch, rawText = pcall(httpFetch, KEYS_URL)
+		if not okFetch then
+			status.Text = "Ошибка сети или HttpGet"
+			status.TextColor3 = Color3.fromRGB(255, 95, 110)
+			loginBtn.Text = "ВОЙТИ"
+			busy = false
+			return
+		end
+
+		local okParse, usersMap = loadKeysTable(rawText)
+		if not okParse then
+			status.Text = usersMap
+			status.TextColor3 = Color3.fromRGB(255, 95, 110)
+			loginBtn.Text = "ВОЙТИ"
+			busy = false
+			return
+		end
+
+		local expectedPass = usersMap[string.lower(player.Name)]
+		if not expectedPass then
+			status.Text = "Ник " .. player.Name .. " не найден в kyescheck.lua"
+			status.TextColor3 = Color3.fromRGB(255, 95, 110)
+			loginBtn.Text = "ВОЙТИ"
+			busy = false
+			return
+		end
+
+		if passBox.Text == expectedPass then
+			status.Text = "Успешно! Запуск MEnuMezaaa.lua..."
+			status.TextColor3 = Color3.fromRGB(110, 255, 155)
+			TweenService:Create(barFill, TweenInfo.new(0.6), { Size = UDim2.new(1, 0, 1, 0) }):Play()
+
+			local okRun, runErr = pcall(runMenu)
+			if okRun then
+				task.wait(0.3)
+				gui:Destroy()
+			else
+				warn("Ошибка запуска MEnuMezaaa.lua:", runErr)
+				status.Text = "Ошибка запуска меню (см. консоль)"
+				status.TextColor3 = Color3.fromRGB(255, 180, 90)
+				loginBtn.Text = "ПОВТОРИТЬ"
+				busy = false
+			end
 		else
-			warn("Ошибка загрузки MEnuMezaaa.lua:", runErr)
-			statusLabel.Text = "Пароль верный, но меню не загрузилось (см. Output)"
-			statusLabel.TextColor3 = Color3.fromRGB(255, 180, 90)
-			loginBtn.Text = "ПОВТОРИТЬ"
+			status.Text = "Неверный пароль!"
+			status.TextColor3 = Color3.fromRGB(255, 95, 110)
+			loginBtn.Text = "ВОЙТИ"
 			busy = false
 		end
-	else
-		statusLabel.Text = msg
-		statusLabel.TextColor3 = Color3.fromRGB(255, 95, 110)
-		loginBtn.Text = "ВОЙТИ"
-		busy = false
-	end
+	end)
 end)
