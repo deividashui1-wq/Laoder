@@ -1,1 +1,305 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
 
+local GITHUB_RAW_URL = "https://raw.githubusercontent.com/deividashui1-wq/Laoder/refs/heads/main/kyescheck.lua"
+
+local localPlayer = Players.LocalPlayer
+local function getGuiParent()
+	local ok, res = pcall(function()
+		return gethui and gethui() or CoreGui
+	end)
+	if ok and res then
+		return res
+	end
+	return localPlayer:WaitForChild("PlayerGui")
+end
+
+-- Получаем HTTP-функцию (поддержка executor и Roblox Studio)
+local function httpGet(url)
+	local cacheBuster = url .. (string.find(url, "?") and "&" or "?") .. "t=" .. tostring(math.floor(os.clock()))
+	if typeof(game.HttpGet) == "function" then
+		return game:HttpGet(cacheBuster)
+	end
+	if typeof(syn) == "table" and typeof(syn.request) == "function" then
+		local r = syn.request({ Url = cacheBuster, Method = "GET" })
+		if r and r.Body then return r.Body end
+	end
+	if typeof(request) == "function" then
+		local r = request({ Url = cacheBuster, Method = "GET" })
+		if r and r.Body then return r.Body end
+	end
+	error("HTTP GET недоступен в этом окружении")
+end
+
+-- Парсер базы: поддерживает Lua-таблицы и JSON
+local function parseUsers(rawText)
+	local users = {}
+
+	-- Пробуем выполнить как Lua-таблицу, если экзекутор разрешает loadstring
+	if typeof(loadstring) == "function" then
+		local fn = loadstring(rawText)
+		if typeof(fn) == "function" then
+			local ok, tbl = pcall(fn)
+			if ok and typeof(tbl) == "table" then
+				for nick, pass in pairs(tbl) do
+					if typeof(nick) == "string" and typeof(pass) == "string" then
+						users[string.lower(nick)] = pass
+					end
+				end
+				if next(users) ~= nil then
+					return true, users
+				end
+			end
+		end
+	end
+
+	-- Резервный парсер строк ["Nick"] = "Pass" или "Nick": "Pass"
+	for nick, pass in string.gmatch(rawText, '%[?["\']([%w_%-]+)["\']%]?%s*=%s*["\']([^"\']+)["\']') do
+		users[string.lower(nick)] = pass
+	end
+	for nick, pass in string.gmatch(rawText, '"([%w_%-]+)"%s*:%s*"([^"]+)"') do
+		users[string.lower(nick)] = pass
+	end
+
+	if next(users) ~= nil then
+		return true, users
+	end
+	return false, "Не удалось прочитать базу паролей"
+end
+
+-- Удаляем старое окно, если скрипт инжектят повторно
+local parentTarget = getGuiParent()
+local oldGui = parentTarget:FindFirstChild("MezaInjectorLoader")
+if oldGui then
+	oldGui:Destroy()
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "MezaInjectorLoader"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = parentTarget
+
+-- Окно лоудера Meza
+local loaderFrame = Instance.new("Frame")
+loaderFrame.Name = "LoaderFrame"
+loaderFrame.Size = UDim2.new(0, 360, 0, 235)
+loaderFrame.Position = UDim2.new(0.5, -180, 0.5, -117)
+loaderFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
+loaderFrame.BorderSizePixel = 0
+loaderFrame.Parent = gui
+
+local loaderCorner = Instance.new("UICorner")
+loaderCorner.CornerRadius = UDim.new(0, 12)
+loaderCorner.Parent = loaderFrame
+
+local loaderStroke = Instance.new("UIStroke")
+loaderStroke.Color = Color3.fromRGB(115, 75, 255)
+loaderStroke.Thickness = 1.5
+loaderStroke.Parent = loaderFrame
+
+local topAccent = Instance.new("Frame")
+topAccent.Size = UDim2.new(1, 0, 0, 3)
+topAccent.BackgroundColor3 = Color3.fromRGB(130, 85, 255)
+topAccent.BorderSizePixel = 0
+topAccent.Parent = loaderFrame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -36, 0, 30)
+title.Position = UDim2.new(0, 18, 0, 14)
+title.BackgroundTransparency = 1
+title.Text = "MEZA // LOADER"
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.TextColor3 = Color3.fromRGB(240, 240, 250)
+title.Font = Enum.Font.GothamBlack
+title.TextSize = 18
+title.Parent = loaderFrame
+
+local nickLabel = Instance.new("TextLabel")
+nickLabel.Size = UDim2.new(1, -36, 0, 20)
+nickLabel.Position = UDim2.new(0, 18, 0, 44)
+nickLabel.BackgroundTransparency = 1
+nickLabel.Text = "User: " .. localPlayer.Name .. "  |  ID: " .. tostring(localPlayer.UserId)
+nickLabel.TextXAlignment = Enum.TextXAlignment.Left
+nickLabel.TextColor3 = Color3.fromRGB(135, 140, 160)
+nickLabel.Font = Enum.Font.Gotham
+nickLabel.TextSize = 12
+nickLabel.Parent = loaderFrame
+
+local passBox = Instance.new("TextBox")
+passBox.Size = UDim2.new(1, -36, 0, 40)
+passBox.Position = UDim2.new(0, 18, 0, 76)
+passBox.BackgroundColor3 = Color3.fromRGB(24, 26, 34)
+passBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+passBox.PlaceholderText = "Введите пароль для " .. localPlayer.Name .. "..."
+passBox.PlaceholderColor3 = Color3.fromRGB(110, 115, 130)
+passBox.Text = ""
+passBox.ClearTextOnFocus = false
+passBox.Font = Enum.Font.GothamMedium
+passBox.TextSize = 14
+passBox.Parent = loaderFrame
+
+local boxCorner = Instance.new("UICorner")
+boxCorner.CornerRadius = UDim.new(0, 8)
+boxCorner.Parent = passBox
+
+local loginBtn = Instance.new("TextButton")
+loginBtn.Size = UDim2.new(1, -36, 0, 40)
+loginBtn.Position = UDim2.new(0, 18, 0, 128)
+loginBtn.BackgroundColor3 = Color3.fromRGB(115, 75, 255)
+loginBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+loginBtn.Text = "INJECT / LOGIN"
+loginBtn.Font = Enum.Font.GothamBold
+loginBtn.TextSize = 14
+loginBtn.AutoButtonColor = false
+loginBtn.Parent = loaderFrame
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 8)
+btnCorner.Parent = loginBtn
+
+local barBg = Instance.new("Frame")
+barBg.Size = UDim2.new(1, -36, 0, 4)
+barBg.Position = UDim2.new(0, 18, 0, 180)
+barBg.BackgroundColor3 = Color3.fromRGB(30, 32, 42)
+barBg.BorderSizePixel = 0
+barBg.Parent = loaderFrame
+
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.new(0, 0, 1, 0)
+barFill.BackgroundColor3 = Color3.fromRGB(130, 85, 255)
+barFill.BorderSizePixel = 0
+barFill.Parent = barBg
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -36, 0, 22)
+statusLabel.Position = UDim2.new(0, 18, 0, 194)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Ожидание ключа/пароля..."
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.TextColor3 = Color3.fromRGB(150, 155, 175)
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 12
+statusLabel.Parent = loaderFrame
+
+-- Основное окно Meza Menu после входа
+local mezaMenu = Instance.new("Frame")
+mezaMenu.Name = "MezaMainMenu"
+mezaMenu.Size = UDim2.new(0, 480, 0, 310)
+mezaMenu.Position = UDim2.new(0.5, -240, 0.5, -155)
+mezaMenu.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
+mezaMenu.BorderSizePixel = 0
+mezaMenu.Visible = false
+mezaMenu.Parent = gui
+
+local menuCorner = Instance.new("UICorner")
+menuCorner.CornerRadius = UDim.new(0, 12)
+menuCorner.Parent = mezaMenu
+
+local menuStroke = Instance.new("UIStroke")
+menuStroke.Color = Color3.fromRGB(115, 75, 255)
+menuStroke.Thickness = 1.5
+menuStroke.Parent = mezaMenu
+
+local menuHeader = Instance.new("TextLabel")
+menuHeader.Size = UDim2.new(1, -30, 0, 40)
+menuHeader.Position = UDim2.new(0, 18, 0, 8)
+menuHeader.BackgroundTransparency = 1
+menuHeader.Text = "MEZA MENU  |  " .. localPlayer.Name .. "  [Insert]"
+menuHeader.TextXAlignment = Enum.TextXAlignment.Left
+menuHeader.TextColor3 = Color3.fromRGB(235, 235, 245)
+menuHeader.Font = Enum.Font.GothamBold
+menuHeader.TextSize = 14
+menuHeader.Parent = mezaMenu
+
+local function makeDraggable(frame)
+	local dragging, dragStart, startPos
+	frame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = false
+		end
+	end)
+end
+
+makeDraggable(loaderFrame)
+makeDraggable(mezaMenu)
+
+local unlocked = false
+UserInputService.InputBegan:Connect(function(input, gp)
+	if not gp and unlocked and input.KeyCode == Enum.KeyCode.Insert then
+		mezaMenu.Visible = not mezaMenu.Visible
+	end
+end)
+
+local busy = false
+loginBtn.MouseButton1Click:Connect(function()
+	if busy then return end
+	local entered = passBox.Text
+	if entered == "" then
+		statusLabel.Text = "Введите пароль!"
+		statusLabel.TextColor3 = Color3.fromRGB(255, 95, 110)
+		return
+	end
+
+	busy = true
+	loginBtn.Text = "CHECKING..."
+	statusLabel.Text = "Загрузка kyescheck.lua..."
+	statusLabel.TextColor3 = Color3.fromRGB(180, 180, 200)
+
+	local fetchOk, bodyOrErr = pcall(httpGet, GITHUB_RAW_URL)
+	if not fetchOk then
+		statusLabel.Text = "Ошибка сети / HttpGet отключён"
+		statusLabel.TextColor3 = Color3.fromRGB(255, 95, 110)
+		loginBtn.Text = "INJECT / LOGIN"
+		busy = false
+		return
+	end
+
+	local parseOk, usersOrErr = parseUsers(bodyOrErr)
+	if not parseOk then
+		statusLabel.Text = usersOrErr
+		statusLabel.TextColor3 = Color3.fromRGB(255, 95, 110)
+		loginBtn.Text = "INJECT / LOGIN"
+		busy = false
+		return
+	end
+
+	local expectedPass = usersOrErr[string.lower(localPlayer.Name)]
+	if not expectedPass then
+		statusLabel.Text = "Аккаунт " .. localPlayer.Name .. " не найден в базе"
+		statusLabel.TextColor3 = Color3.fromRGB(255, 95, 110)
+		loginBtn.Text = "INJECT / LOGIN"
+		busy = false
+		return
+	end
+
+	if entered == expectedPass then
+		statusLabel.Text = "Авторизация успешна! Загрузка Meza Menu..."
+		statusLabel.TextColor3 = Color3.fromRGB(110, 255, 155)
+		TweenService:Create(barFill, TweenInfo.new(0.8, Enum.EasingStyle.Quad), {Size = UDim2.new(1, 0, 1, 0)}):Play()
+		task.wait(0.9)
+		loaderFrame.Visible = false
+		mezaMenu.Visible = true
+		unlocked = true
+	else
+		statusLabel.Text = "Неверный пароль для " .. localPlayer.Name
+		statusLabel.TextColor3 = Color3.fromRGB(255, 95, 110)
+		loginBtn.Text = "INJECT / LOGIN"
+		busy = false
+	end
+end)
