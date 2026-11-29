@@ -6,24 +6,41 @@ local CoreGui = game:GetService("CoreGui")
 local KEYS_URL = "https://raw.githubusercontent.com/deividashui1-wq/Laoder/refs/heads/main/kyescheck.lua"
 local MENU_URL = "https://raw.githubusercontent.com/MEzaxcc/MEza/refs/heads/main/MEnuMezaaa.lua"
 
-local player = Players.LocalPlayer
+print("[MEZA DEBUG] Скрипт lMazeouder начал выполнение")
 
-local function getGuiParent()
+local function getPlayerSafe()
+	local lp = Players.LocalPlayer
+	if not lp then
+		Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+		lp = Players.LocalPlayer
+	end
+	return lp
+end
+
+local function getGuiParent(lp)
+	-- 1. Пробуем PlayerGui (самый надёжный вариант для проверки, что UI вообще рисуется)
+	local pGui = lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 5)
+
+	-- 2. Пробуем gethui()
 	local okHui, hui = pcall(function()
 		return (typeof(gethui) == "function" and gethui()) or nil
 	end)
 	if okHui and hui then
-		return hui
+		print("[MEZA DEBUG] Используем gethui()")
+		return hui, pGui
 	end
 
+	-- 3. Пробуем CoreGui
 	local okCg = pcall(function()
 		return CoreGui:GetChildren()
 	end)
 	if okCg then
-		return CoreGui
+		print("[MEZA DEBUG] Используем CoreGui")
+		return CoreGui, pGui
 	end
 
-	return player:WaitForChild("PlayerGui")
+	print("[MEZA DEBUG] Используем PlayerGui")
+	return pGui, nil
 end
 
 local function httpFetch(url)
@@ -33,25 +50,32 @@ local function httpFetch(url)
 	if typeof(game.HttpGet) == "function" then
 		return game:HttpGet(finalUrl)
 	end
+	if typeof(game.HttpGetAsync) == "function" then
+		return game:HttpGetAsync(finalUrl)
+	end
 	if typeof(syn) == "table" and typeof(syn.request) == "function" then
 		local res = syn.request({ Url = finalUrl, Method = "GET" })
-		if res and res.Body then
-			return res.Body
-		end
+		if res and res.Body then return res.Body end
 	end
 	if typeof(request) == "function" then
 		local res = request({ Url = finalUrl, Method = "GET" })
-		if res and res.Body then
-			return res.Body
-		end
+		if res and res.Body then return res.Body end
+	end
+	if typeof(http) == "table" and typeof(http.request) == "function" then
+		local res = http.request({ Url = finalUrl, Method = "GET" })
+		if res and res.Body then return res.Body end
 	end
 
-	error("HttpGet недоступен")
+	error("Ни один способ HTTP-запроса (HttpGet / request) не найден")
 end
 
 local function loadKeysTable(rawCode)
+	if typeof(rawCode) ~= "string" or rawCode == "" then
+		return false, "Файл kyescheck.lua пустой"
+	end
+
 	if typeof(loadstring) == "function" then
-		local fn = loadstring(rawCode)
+		local fn, lErr = loadstring(rawCode)
 		if typeof(fn) == "function" then
 			local ok, data = pcall(fn)
 			if ok and typeof(data) == "table" then
@@ -64,7 +88,11 @@ local function loadKeysTable(rawCode)
 				if next(map) ~= nil then
 					return true, map
 				end
+			else
+				warn("[MEZA DEBUG] Ошибка выполнения kyescheck.lua:", data)
 			end
+		else
+			warn("[MEZA DEBUG] Ошибка синтаксиса в kyescheck.lua:", lErr)
 		end
 	end
 
@@ -72,42 +100,45 @@ local function loadKeysTable(rawCode)
 	for nick, pass in string.gmatch(rawCode, '%[?["\']([%w_%-]+)["\']%]?%s*=%s*["\']([^"\']+)["\']') do
 		map[string.lower(nick)] = pass
 	end
+	for nick, pass in string.gmatch(rawCode, '"([%w_%-]+)"%s*:%s*"([^"]+)"') do
+		map[string.lower(nick)] = pass
+	end
 
 	if next(map) ~= nil then
 		return true, map
 	end
 
-	return false, "Не удалось прочитать kyescheck.lua"
+	return false, "Не удалось прочитать ключи из kyescheck.lua"
 end
 
 local function runMenu()
 	local code = httpFetch(MENU_URL)
 	if typeof(loadstring) ~= "function" then
-		error("loadstring недоступен")
+		error("loadstring не поддерживается или отключён")
 	end
 	local fn, err = loadstring(code)
 	if typeof(fn) ~= "function" then
-		error(tostring(err))
+		error("Ошибка компиляции MEnuMezaaa.lua: " .. tostring(err))
 	end
 	return fn()
 end
 
-task.spawn(function()
-	local parentGui = getGuiParent()
-	local existing = parentGui:FindFirstChild("MezaCleanLoader")
+local function createGuiInstance(parentTarget, lp)
+	local existing = parentTarget:FindFirstChild("MezaLoaderUI")
 	if existing then
 		existing:Destroy()
 	end
 
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "MezaCleanLoader"
+	gui.Name = "MezaLoaderUI"
 	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 999999
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.Parent = parentGui
+	gui.Parent = parentTarget
 
 	local frame = Instance.new("Frame")
-	frame.Size = UDim2.new(0, 360, 0, 230)
-	frame.Position = UDim2.new(0.5, -180, 0.5, -115)
+	frame.Size = UDim2.new(0, 360, 0, 235)
+	frame.Position = UDim2.new(0.5, -180, 0.5, -117)
 	frame.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
 	frame.BorderSizePixel = 0
 	frame.Parent = gui
@@ -137,7 +168,7 @@ task.spawn(function()
 	nickInfo.Size = UDim2.new(1, -36, 0, 20)
 	nickInfo.Position = UDim2.new(0, 18, 0, 42)
 	nickInfo.BackgroundTransparency = 1
-	nickInfo.Text = "Аккаунт: " .. player.Name
+	nickInfo.Text = "Аккаунт: " .. lp.Name
 	nickInfo.TextXAlignment = Enum.TextXAlignment.Left
 	nickInfo.TextColor3 = Color3.fromRGB(135, 140, 160)
 	nickInfo.Font = Enum.Font.Gotham
@@ -179,16 +210,16 @@ task.spawn(function()
 	barFill.BorderSizePixel = 0
 
 	local status = Instance.new("TextLabel", frame)
-	status.Size = UDim2.new(1, -36, 0, 22)
-	status.Position = UDim2.new(0, 18, 0, 190)
+	status.Size = UDim2.new(1, -36, 0, 26)
+	status.Position = UDim2.new(0, 18, 0, 188)
 	status.BackgroundTransparency = 1
 	status.Text = "Ожидание пароля..."
+	status.TextWrapped = true
 	status.TextXAlignment = Enum.TextXAlignment.Left
 	status.TextColor3 = Color3.fromRGB(150, 155, 175)
 	status.Font = Enum.Font.Gotham
 	status.TextSize = 12
 
-	-- Перетаскивание окна
 	local dragging, dragStart, startPos
 	frame.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -220,12 +251,13 @@ task.spawn(function()
 
 		busy = true
 		loginBtn.Text = "ПРОВЕРКА..."
-		status.Text = "Загрузка kyescheck.lua..."
+		status.Text = "Загружаем kyescheck.lua..."
 		status.TextColor3 = Color3.fromRGB(180, 180, 200)
 
 		local okFetch, rawText = pcall(httpFetch, KEYS_URL)
 		if not okFetch then
-			status.Text = "Ошибка сети или HttpGet"
+			warn("[MEZA DEBUG] Ошибка httpFetch(KEYS_URL):", rawText)
+			status.Text = "Ошибка сети: " .. tostring(rawText)
 			status.TextColor3 = Color3.fromRGB(255, 95, 110)
 			loginBtn.Text = "ВОЙТИ"
 			busy = false
@@ -234,16 +266,17 @@ task.spawn(function()
 
 		local okParse, usersMap = loadKeysTable(rawText)
 		if not okParse then
-			status.Text = usersMap
+			warn("[MEZA DEBUG] Ошибка парсинга:", usersMap)
+			status.Text = tostring(usersMap)
 			status.TextColor3 = Color3.fromRGB(255, 95, 110)
 			loginBtn.Text = "ВОЙТИ"
 			busy = false
 			return
 		end
 
-		local expectedPass = usersMap[string.lower(player.Name)]
+		local expectedPass = usersMap[string.lower(lp.Name)]
 		if not expectedPass then
-			status.Text = "Ник " .. player.Name .. " не найден в kyescheck.lua"
+			status.Text = "Ник " .. lp.Name .. " не найден в kyescheck.lua"
 			status.TextColor3 = Color3.fromRGB(255, 95, 110)
 			loginBtn.Text = "ВОЙТИ"
 			busy = false
@@ -257,11 +290,12 @@ task.spawn(function()
 
 			local okRun, runErr = pcall(runMenu)
 			if okRun then
+				print("[MEZA DEBUG] MEnuMezaaa.lua запущен успешно")
 				task.wait(0.3)
 				gui:Destroy()
 			else
-				warn("Ошибка запуска MEnuMezaaa.lua:", runErr)
-				status.Text = "Ошибка запуска меню (см. консоль)"
+				warn("[MEZA DEBUG] Ошибка запуска MEnuMezaaa.lua:", runErr)
+				status.Text = "Ошибка меню: " .. tostring(runErr)
 				status.TextColor3 = Color3.fromRGB(255, 180, 90)
 				loginBtn.Text = "ПОВТОРИТЬ"
 				busy = false
@@ -273,4 +307,23 @@ task.spawn(function()
 			busy = false
 		end
 	end)
+
+	return gui
+end
+
+task.spawn(function()
+	local ok, err = pcall(function()
+		local lp = getPlayerSafe()
+		local targetParent, backupParent = getGuiParent(lp)
+		local okGui, gui = pcall(createGuiInstance, targetParent, lp)
+		if not okGui and backupParent then
+			warn("[MEZA DEBUG] Не удалось создать UI в основной папке, пробуем PlayerGui:", gui)
+			createGuiInstance(backupParent, lp)
+		elseif not okGui then
+			error(gui)
+		end
+	end)
+	if not ok then
+		warn("[MEZA DEBUG] Критическая ошибка лоудера:", err)
+	end
 end)
